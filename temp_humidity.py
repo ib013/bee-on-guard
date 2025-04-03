@@ -22,23 +22,27 @@ def measure():
     counter = 1 
     avg_temp_per_minute = 0
     avg_humidity_per_minute = 0
+    # Loop forever
     while True:
         try:
-            # Print the values to the serial port
+            # Get temperature and humidity readings
             temperature_c = sensor.temperature
             temperature_f = temperature_c * (9 / 5) + 32
             humidity = sensor.humidity
             #print("Temp={0:0.1f}ºC, Temp={1:0.1f}ºF, Humidity={2:0.1f}, counter={3:d}".format(temperature_c, temperature_f, humidity, counter))
             avg_temp_per_minute = avg_temp_per_minute + temperature_f
             avg_humidity_per_minute = avg_humidity_per_minute + humidity
+            
             if counter >= AVERAGE_MEASUREMENT_INTERVAL:
                 now = datetime.datetime.now()
+                # Calculate average values for every interval
                 avg_temp_per_minute = avg_temp_per_minute / counter
                 avg_humidity_per_minute = avg_humidity_per_minute / counter
                 humidity_alert = "OK"
                 temp_alert = "OK"
                 color = "white"
 
+                # Alert if above baseline values
                 if abs(BASELINE_HUMIDITY - avg_humidity_per_minute) >= HUMIDITY_REGION:
                     humidity_alert = "Danger!"
                     color = "red"
@@ -72,6 +76,7 @@ def measure():
 
         time.sleep(INTERVAL_BETWEEN_MEASUREMENT)
 
+# Write data to CSV file
 def write_dht22_data_to_file(filename, now, avg_temp, avg_humidity):
     with open('dht22-data.csv', "a") as file:
         line = "{0},{1:0.1f},{2:0.1f}".format(now, avg_temp, avg_humidity)
