@@ -13,27 +13,35 @@ INTERVAL_BETWEEN_MEASUREMENT = 2.0
 AVERAGE_MEASUREMENT_INTERVAL = 10 / INTERVAL_BETWEEN_MEASUREMENT
 
 def measure():
+    # Zero the scale
     hx.zero()
 
+    # We need a known weight to calibrate the scale
     input ('Place known weight')
     reading = hx.get_data_mean(readings = 100)
 
     print ('Callibrating reading {0}'.format(reading))
 
+    # I am using a weight that is 1.25 Kg
     known_wt = 1250 # Grams
 
+    # Calculate the scaling factor for the hx711 amplifier
     ratio = reading / known_wt
 
     print ('Ratio {0}'.format(ratio))
 
+    # Set the ratio
     hx.set_scale_ratio(ratio)
 
     weight = 0
     weight_avg = 0
     prev_weight_avg = hx.get_weight_mean()
     counter = 1
+    # Loop forever
     while True:
         weight = 0
+
+        # Get the current weight and time
         now = datetime.datetime.now()
         weight = hx.get_weight_mean() 
         if weight < 0:
@@ -44,14 +52,18 @@ def measure():
 
         device.clear()
         is_alert = False
-        #if (counter > AVERAGE_MEASUREMENT_INTERVAL):
+
+        # Every 5 iterations
         if (counter % 5 == 0):
+            # Calculate the average 
             weight_avg = round(weight_avg / counter, 2)
+
+            # Calculate difference in percentage between current avg and previous average
             percent_difference = get_change(prev_weight_avg, weight_avg)
 
             display_alert = ('Average weight {0} g, percent change {1}'.format(weight_avg, percent_difference))
-        
 
+            # Alert if more than 15 percentage points different
             if (abs(percent_difference) >= 15): 
                 display_alert = 'DANGER {0} Percent change in weight'.format(percent_difference)
                 is_alert = True
@@ -68,6 +80,7 @@ def measure():
         counter = counter + 1
         time.sleep(INTERVAL_BETWEEN_MEASUREMENT)
 
+# Calculates percentage difference
 def get_change(current, previous):
     if current == previous:
         return 100.0
@@ -76,7 +89,7 @@ def get_change(current, previous):
     except ZeroDivisionError:
         return 0
 
-
+# Write the data to a csv file
 def write_weight_data_to_file(now, wt, average_wt, alert):
     with open('weight-data.csv', "a") as file:
         line = "{0},{1:0.1f},{2:0.1f},{3}".format(now, wt, average_wt, alert)
