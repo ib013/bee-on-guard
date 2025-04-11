@@ -1,10 +1,6 @@
 # bee-on-guard
 Python project for automated beehive monitoring
 
-## Temperature and humidity sensor
-
-## Weight sensor
-
 ## To run
 
 ```
