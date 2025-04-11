@@ -11,6 +11,6 @@ Python project for automated beehive monitoring
 $ python3 -m venv .
 $ . venv/bin/activate
 $ pip3 install -r requirements.txt
-$ python scale.py
+$ python bee_on_guard.py
 ```
 
