@@ -23,9 +23,6 @@ print ("Bismillah")
 GPIO.setmode(GPIO.BCM)
 hx = HX711(dout_pin=13, pd_sck_pin=5)
 
-INTERVAL_BETWEEN_MEASUREMENT = 2.0
-AVERAGE_MEASUREMENT_INTERVAL = 60 / INTERVAL_BETWEEN_MEASUREMENT
-
 BASELINE_HUMIDITY = 32
 BASELINE_TEMPERATURE = 71
 BASELINE_WEIGHT = 1125
@@ -139,7 +136,7 @@ def measure(measurement_interval, window_interval):
         except RuntimeError as error:
             # Errors happen fairly often, DHT's are hard to read, just keep going
             print(error.args[0])
-            time.sleep(INTERVAL_BETWEEN_MEASUREMENT)
+            time.sleep(measurement_interval)
             continue
         except Exception as error:
             sensor.exit()
@@ -225,17 +222,17 @@ def analyze_beehive_conditions(previous_temp, current_temp,
         return "EC-014"
 
 
-    elif weight_same and temp_decreasing and humidity_decreasing:
-        return "EC-019"
-
-    elif weight_same and temp_decreasing and humidity_increasing:
-        return "EC-020"
-
     elif weight_same and temp_increasing and humidity_decreasing:
         return "EC-017"
 
     elif weight_same and temp_increasing and humidity_increasing:
         return "EC-018"
+
+    elif weight_same and temp_decreasing and humidity_decreasing:
+        return "EC-019"
+
+    elif weight_same and temp_decreasing and humidity_increasing:
+        return "EC-020"
 
 
     # Only 1 parameter changes
@@ -249,9 +246,9 @@ def analyze_beehive_conditions(previous_temp, current_temp,
     elif temp_same and humidity_decreasing and weight_same:
         return "EC-25"
 
-    elif weight_same and humidity_increasing and temp_same:
+    elif weight_increasing and humidity_same and temp_same:
         return "EC-26"
-    elif weight_same and humidity_decreasing and temp_same:
+    elif weight_decreasing and humidity_same and temp_same:
         return "EC-27"
 
 
@@ -330,6 +327,6 @@ if __name__ == "__main__":
         # Initialize the DHT22 sensor
         sensor = adafruit_dht.DHT22(board.D16)
         # Start measuring
-        measure(measurement_interval = 5, window_interval = 30 / 5)
+        measure(measurement_interval = 5, window_interval = 10 / 5)
     except KeyboardInterrupt:
         pass
