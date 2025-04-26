@@ -30,7 +30,7 @@ hx = HX711(dout_pin=13, pd_sck_pin=5)
 
 BASELINE_HUMIDITY = 32
 BASELINE_TEMPERATURE = 71
-BASELINE_WEIGHT = 1125
+BASELINE_WEIGHT = 875
 HUMIDITY_REGION = 3
 TEMPERATURE_REGION = 3
 WEIGHT_REGION = 250
@@ -118,16 +118,16 @@ def measure(measurement_interval, window_interval):
                 #print (msg)
                 #print (prev_msg)
                 error_code = analyze_beehive_conditions(
-                    previous_avg_temp_per_window, avg_temp_per_window,
-                    previous_avg_humidity_per_window, avg_humidity_per_window,
-                    previous_avg_weight_per_window, avg_weight_per_window)
+                    BASELINE_TEMPERATURE, avg_temp_per_window,
+                    BASELINE_HUMIDITY, avg_humidity_per_window,
+                    BASELINE_WEIGHT, avg_weight_per_window)
 
                 health_score = get_health_score(
-                    previous_avg_temp_per_window, avg_temp_per_window,
-                    previous_avg_humidity_per_window, avg_humidity_per_window,
-                    previous_avg_weight_per_window, avg_weight_per_window)
+                    BASELINE_TEMPERATURE, avg_temp_per_window,
+                    BASELINE_HUMIDITY, avg_humidity_per_window,
+                    BASELINE_WEIGHT, avg_weight_per_window)
 
-                write_sensor_data_to_file('bog-sensor-data.csv', now, avg_temp_per_window, avg_humidity_per_window, avg_weight_per_window, error_code)
+                write_sensor_data_to_file('bog-sensor-data.csv', now, avg_temp_per_window, avg_humidity_per_window, avg_weight_per_window, error_code, health_score)
                 sensor_display = "{0} \u00B0 F | {1} % | {2} Kg".format(
                         round(avg_temp_per_window, 1), 
                         round(avg_humidity_per_window, 0),
@@ -375,9 +375,9 @@ def get_percent_difference(measured_value, baseline_value):
     except ZeroDivisionError:
         return 100 
 
-def write_sensor_data_to_file(filename, now, avg_temp, avg_humidity, avg_weight, error_code):
+def write_sensor_data_to_file(filename, now, avg_temp, avg_humidity, avg_weight, error_code,health_score):
     with open(filename, "a") as file:
-        line = "{0},{1:0.1f},{2:0.1f},{3:0.1f},{4}".format(now, avg_temp, avg_humidity, avg_weight, error_code)
+        line = "{0},{1:0.1f},{2:0.1f},{3:0.1f},{4},{5}".format(now, avg_temp, avg_humidity, avg_weight, error_code,health_score)
         file.write(line)
         file.write("\n")
 
