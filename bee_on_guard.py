@@ -9,6 +9,8 @@ Author: Mohammad Ibrahim Riaz
 
 """
 import time
+import sys
+import signal
 import datetime
 import board
 import adafruit_dht
@@ -17,6 +19,9 @@ from luma.core.virtual import viewport
 from luma.core.render import canvas
 import RPi.GPIO as GPIO
 from hx711 import HX711
+from pathlib import Path
+from PIL import ImageFont
+from statistics import StatisticsError
 
 print ("Bismillah")
 
@@ -85,6 +90,8 @@ def measure(measurement_interval, window_interval):
     avg_humidity_per_window = 0
     avg_weight_per_window = 0
     print ('Measurement interval {0}, window_interval {1}'.format(measurement_interval, window_interval))
+    virtual = viewport(device, width=device.width, height=768)
+    font = make_font("code2000.ttf", 24)
     while True:
         try:
             now =  datetime.datetime.now()   
@@ -108,16 +115,32 @@ def measure(measurement_interval, window_interval):
                 msg = 'Curr T {0}f, H {1}i%, W: {2}g'.format(avg_temp_per_window, avg_humidity_per_window, avg_weight_per_window)
                 prev_msg = 'Prev T {0}f, H {1}i%, W: {2}g'.format(previous_avg_temp_per_window, 
                                                              previous_avg_humidity_per_window, previous_avg_weight_per_window)
-                print (msg)
-                print (prev_msg)
+                #print (msg)
+                #print (prev_msg)
                 error_code = analyze_beehive_conditions(
                     previous_avg_temp_per_window, avg_temp_per_window,
                     previous_avg_humidity_per_window, avg_humidity_per_window,
                     previous_avg_weight_per_window, avg_weight_per_window)
 
+                health_score = get_health_score(
+                    previous_avg_temp_per_window, avg_temp_per_window,
+                    previous_avg_humidity_per_window, avg_humidity_per_window,
+                    previous_avg_weight_per_window, avg_weight_per_window)
+
                 write_sensor_data_to_file('bog-sensor-data.csv', now, avg_temp_per_window, avg_humidity_per_window, avg_weight_per_window, error_code)
-                with canvas(device) as draw:
-                    draw.text( (5, 5), error_code, fill = 'red')
+                sensor_display = "{0} \u00B0 F | {1} % | {2} Kg".format(
+                        round(avg_temp_per_window, 1), 
+                        round(avg_humidity_per_window, 0),
+                        round( (avg_weight_per_window / 1000), 1)
+                )
+                symbol = "\u2764"
+                if health_score != 100:
+                    #symbol = "\u203C"
+                    symbol = "\u26A0"
+                with canvas(virtual) as draw:
+                    draw.text( (5, 0), sensor_display, fill = 'red')
+                    draw.text( (25, 9), error_code, fill = 'red', font = font)
+                    draw.text( (25, 35), "{0} {1}".format(int(health_score), symbol), fill = 'red', font = font)
 
                 previous_avg_temp_per_window = avg_temp_per_window
                 previous_avg_humidity_per_window = avg_humidity_per_window
@@ -136,6 +159,10 @@ def measure(measurement_interval, window_interval):
         except RuntimeError as error:
             # Errors happen fairly often, DHT's are hard to read, just keep going
             print(error.args[0])
+            time.sleep(measurement_interval)
+            continue
+        except StatisticsError as error:
+            print (error.args[0])
             time.sleep(measurement_interval)
             continue
         except Exception as error:
@@ -163,9 +190,9 @@ def analyze_beehive_conditions(previous_temp, current_temp,
     weight_same = not weight_increasing and not weight_decreasing
 
     
-    print ('Analyze.1 - T {0}, H {1}, W {2}'.format(temp_increasing, humidity_increasing, weight_increasing))
-    print ('Analyze.2 - T {0}, H {1}, W {2}'.format(temp_decreasing, humidity_decreasing, weight_decreasing))
-    print ('Analyze.3 - T {0}, H {1}, W {2}'.format(temp_same, humidity_same, weight_same))
+    #print ('Analyze.1 - T {0}, H {1}, W {2}'.format(temp_increasing, humidity_increasing, weight_increasing))
+    #print ('Analyze.2 - T {0}, H {1}, W {2}'.format(temp_decreasing, humidity_decreasing, weight_decreasing))
+    #print ('Analyze.3 - T {0}, H {1}, W {2}'.format(temp_same, humidity_same, weight_same))
 
     # Check all possible combinations
     if temp_same and humidity_same and weight_same:
@@ -312,21 +339,81 @@ def get_error_description(error_code):
     return error_map.get(error_code, "Error code not recognized")
 
 
+def get_health_score(previous_temp, current_temp,
+                           previous_humidity, current_humidity,
+                           previous_weight, current_weight):
+    temp_diff = abs(previous_temp - current_temp)
+    humidity_diff = abs(previous_humidity - current_humidity)
+    weight_diff = abs(previous_weight - current_weight)
+
+    percent_change = 0
+    if (temp_diff > TEMPERATURE_REGION):
+        percent_change = percent_change + get_percent_difference(previous_temp, current_temp)
+        print ("t_c {0}".format(percent_change))
+
+    if (humidity_diff > HUMIDITY_REGION):
+        percent_change = percent_change + get_percent_difference(previous_humidity, current_humidity)
+        print ("h_c {0}".format(percent_change))
+
+    if (weight_diff > WEIGHT_REGION):
+        percent_change = percent_change + get_percent_difference(previous_weight, current_weight)
+        print ("w_c {0}".format(percent_change))
+
+    health_score = 100 - round(percent_change / 3, 0)
+    print ('Score {0}, {1}, {2}, {3}, {4}'.format(temp_diff, humidity_diff, 
+                                                  weight_diff, percent_change, health_score))
+    return round(health_score, 0)
+
+def get_percent_difference(measured_value, baseline_value):
+    if baseline_value == 0:
+        baseline_value = measured_value
+
+    if measured_value == baseline_value:
+        return 0
+    try:
+        return round((abs(measured_value - baseline_value) / baseline_value) * 100.0, 0)
+    except ZeroDivisionError:
+        return 100 
+
 def write_sensor_data_to_file(filename, now, avg_temp, avg_humidity, avg_weight, error_code):
     with open(filename, "a") as file:
         line = "{0},{1:0.1f},{2:0.1f},{3:0.1f},{4}".format(now, avg_temp, avg_humidity, avg_weight, error_code)
         file.write(line)
         file.write("\n")
 
+def make_font(name, size):
+    font_path = str(Path(__file__).resolve().parent.joinpath('fonts', name))
+    return ImageFont.truetype(font_path, size)
+
+def strike(text):
+    result = ''
+    for c in text:
+        result = result + c + '\u0336'
+    return result
+
+def signal_handler(sig, frame):
+    print(f"Signal {sig} received. Exiting...")
+    sensor.exit()
+    sys.exit(0)
+
+signal.signal(signal.SIGINT, signal_handler)
+signal.signal(signal.SIGTERM, signal_handler)    
+
 if __name__ == "__main__":
     try:
         # Initialize the scale
         initialize_scale(201.8352)
+        #initialize_scale_with_known_weight()
+
         # Initialize the display
         device = get_device()
+
         # Initialize the DHT22 sensor
         sensor = adafruit_dht.DHT22(board.D16)
+
         # Start measuring
         measure(measurement_interval = 5, window_interval = 10 / 5)
+
+
     except KeyboardInterrupt:
         pass
