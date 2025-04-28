@@ -23,17 +23,29 @@ from pathlib import Path
 from PIL import ImageFont
 from statistics import StatisticsError
 
+from bluedot.btcomm import BluetoothServer
+from bluedot import BlueDot
+from signal import pause
+
+
 print ("Bismillah")
 
 GPIO.setmode(GPIO.BCM)
 hx = HX711(dout_pin=13, pd_sck_pin=5)
 
-BASELINE_HUMIDITY = 32
+BASELINE_HUMIDITY = 60
 BASELINE_TEMPERATURE = 71
 BASELINE_WEIGHT = 875
 HUMIDITY_REGION = 3
 TEMPERATURE_REGION = 3
 WEIGHT_REGION = 250
+
+bd = BlueDot(rows=2, cols=3)
+bd.color = "gray"
+bd[1,0].visible = False
+bd[0,1].visible = False
+bd[2,1].visible = False
+
 
 def initialize_scale_with_known_weight():
     """
@@ -170,7 +182,24 @@ def measure(measurement_interval, window_interval):
             raise error
 
         time.sleep(measurement_interval)
-
+	
+def display_on_bd(temp_same, humidity_same, weight_same):
+	#print ('display_on_bd: {0},{1},{2}'.format(temp_same, humidity_same, weight_same))
+	
+	if temp_same:
+		bd[0,0].color = "gray"
+	else:
+		bd[0,0].color = "red"
+	
+	if humidity_same:
+		bd[2,0].color = "gray"
+	else:
+		bd[2,0].color = "red"
+	
+	if weight_same:
+		bd[1,1].color = "gray"
+	else:
+		bd[1,1].color = "red"
 
 def analyze_beehive_conditions(previous_temp, current_temp,
                            previous_humidity, current_humidity,
@@ -188,12 +217,13 @@ def analyze_beehive_conditions(previous_temp, current_temp,
     weight_increasing = (current_weight - previous_weight) > WEIGHT_REGION
     weight_decreasing = (previous_weight - current_weight) > 0 and abs(current_weight - previous_weight) > WEIGHT_REGION
     weight_same = not weight_increasing and not weight_decreasing
-
     
+    display_on_bd(temp_same, humidity_same, weight_same)
+
     #print ('Analyze.1 - T {0}, H {1}, W {2}'.format(temp_increasing, humidity_increasing, weight_increasing))
     #print ('Analyze.2 - T {0}, H {1}, W {2}'.format(temp_decreasing, humidity_decreasing, weight_decreasing))
     #print ('Analyze.3 - T {0}, H {1}, W {2}'.format(temp_same, humidity_same, weight_same))
-
+	
     # Check all possible combinations
     if temp_same and humidity_same and weight_same:
         return "OK"
@@ -359,8 +389,8 @@ def get_health_score(previous_temp, current_temp,
         percent_change = percent_change + get_percent_difference(previous_weight, current_weight)
         print ("w_c {0}".format(percent_change))
 
-    health_score = 100 - round(percent_change / 3, 0)
-    print ('Score {0}, {1}, {2}, {3}, {4}'.format(temp_diff, humidity_diff, 
+    health_score = abs(100 - round(percent_change/ 3 , 0))
+    print ('Score - {0}, {1}, {2}, {3}, {4}'.format(temp_diff, humidity_diff, 
                                                   weight_diff, percent_change, health_score))
     return round(health_score, 0)
 
